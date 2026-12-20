@@ -2,6 +2,8 @@
 
 [English](README.md) · ⁧العربية⁩
 
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-%D9%85%D8%AA%D8%AC%D8%B1%20%D9%85%D8%A7%D9%8A%D9%83%D8%B1%D9%88%D8%B3%D9%88%D9%81%D8%AA-0078D4?logo=windows&logoColor=white)](https://apps.microsoft.com/detail/9p7zm15bslqj)
+
 ⁧مشغّل صوتيات ومحوّل ملفات ومحرّر صوت لسطح مكتب ويندوز، مبني باستخدام Flutter ومتاح كمصدر مفتوح بترخيص MIT.⁩
 
 ![ToneHarbor Arabic Home](docs/images/home-ar.png)
