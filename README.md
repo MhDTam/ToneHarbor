@@ -2,6 +2,8 @@
 
 English · [العربية](README.ar.md)
 
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Get%20it%20on%20Windows-0078D4?logo=windows&logoColor=white)](https://apps.microsoft.com/detail/9p7zm15bslqj)
+
 A desktop music player, batch converter and audio editing workspace for Windows, built with Flutter.
 
 ![ToneHarbor Home](docs/images/home.png)
@@ -27,7 +29,7 @@ A desktop music player, batch converter and audio editing workspace for Windows,
 
 ## Download for Windows
 
-[Download ToneHarbor 1.1.4](https://github.com/MhDTam/ToneHarbor/releases/tag/v1.1.4). Extract the ZIP and run ToneHarbor.exe. This portable build needs no Flutter SDK. FFmpeg is a separate dependency for waveforms, editing and conversion; see the release instructions.
+[**Get ToneHarbor on the Microsoft Store**](https://apps.microsoft.com/detail/9p7zm15bslqj) · [Download ToneHarbor 1.1.4](https://github.com/MhDTam/ToneHarbor/releases/tag/v1.1.4). Extract the ZIP and run ToneHarbor.exe. This portable build needs no Flutter SDK. FFmpeg is a separate dependency for waveforms, editing and conversion; see the release instructions.
 
 ## Supported platform
 
