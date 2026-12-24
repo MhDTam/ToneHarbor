@@ -151,7 +151,7 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
       final library = ref.read(customLibraryProvider.notifier);
       if (folder) {
         final path = await FilePicker.platform
-            .getDirectoryPath(dialogTitle: 'Add a music folder');
+            .getDirectoryPath(dialogTitle: t('Add a music folder'));
         if (path != null) await library.addFolder(path);
       } else {
         final files = await FilePicker.platform.pickFiles(
@@ -174,7 +174,7 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
       }
       ref.invalidate(songLibraryProvider);
     } catch (e) {
-      _error('Could not import music: $e');
+      _failure('Could not import music', e);
     }
   }
 
@@ -184,13 +184,18 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
     }
   }
 
+  /// Shows a translated message followed by the error details.
+  void _failure(String key, Object error) {
+    if (mounted) _error('${t(key)}: $error');
+  }
+
   Future<void> _play(SongModel song, List<SongModel> songs) async {
     try {
       await ref
           .read(audioPlayerProvider.notifier)
           .playSong(song, queue: songs, index: songs.indexOf(song));
     } catch (e) {
-      _error('Could not play this file: $e');
+      _failure('Could not play this file', e);
     }
   }
 
@@ -530,7 +535,7 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
             .createPlaylist(name);
         if (mounted) context.go(AppRoutes.playlists);
       } catch (e) {
-        _error('Could not create playlist: $e');
+        _failure('Could not create playlist', e);
       }
     }
   }
@@ -1998,7 +2003,7 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
     if (p.currentSong == null) return;
     final notifier = ref.read(audioPlayerProvider.notifier);
     (p.isPlaying ? notifier.pause() : notifier.play()).catchError((Object e) {
-      _error('Playback failed: $e');
+      _failure('Playback failed', e);
     });
   }
 
