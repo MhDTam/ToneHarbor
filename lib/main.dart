@@ -10,6 +10,7 @@ import 'package:window_manager/window_manager.dart';
 import 'core/router.dart';
 import 'features/desktop/toneharbor_desktop.dart';
 import 'features/desktop/harbor_shortcuts.dart';
+import 'features/desktop/harbor_strings.dart';
 import 'features/desktop/harbor_window_frame.dart';
 import 'core/theme/app_themes.dart';
 import 'core/theme/theme_provider.dart';
@@ -321,7 +322,10 @@ class _ToneHarborAppState extends ConsumerState<ToneHarborApp> {
       } catch (e) {
         final ctx = router.routerDelegate.navigatorKey.currentContext;
         if (ctx != null && ctx.mounted) {
-          AppToast.error(ctx, 'Could not open audio: $e');
+          AppToast.error(
+            ctx,
+            '${harborText(ctx, 'Could not open audio')}: $e',
+          );
         }
       }
       return;

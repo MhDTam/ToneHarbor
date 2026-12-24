@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'dart:io';
 import 'dart:collection';
 import 'dart:ui' as ui;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +22,7 @@ import 'package:toneharbor/features/desktop/harbor_playlists.dart';
 import 'package:toneharbor/features/desktop/harbor_themes.dart';
 import 'package:toneharbor/features/desktop/harbor_settings.dart';
 import 'package:toneharbor/features/desktop/harbor_shortcuts.dart';
+import 'package:toneharbor/features/desktop/harbor_strings.dart';
 import 'dart:convert';
 import 'package:toneharbor/features/desktop/harbor_waveform.dart';
 import 'package:toneharbor/features/desktop/harbor_track_list.dart';
@@ -65,6 +67,15 @@ class _Player extends StateNotifier<PlayerState>
   );
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FailingPlayer extends _Player {
+  @override
+  Future<void> playSong(
+    SongModel song, {
+    List<SongModel>? queue,
+    int index = 0,
+  }) async => throw StateError('missing codec');
 }
 
 class _Playlists extends StateNotifier<AsyncValue<List<PlaylistModel>>>
@@ -222,6 +233,39 @@ Future<GoRouter> _mount(
 }
 
 void main() {
+  for (final (locale, message, album) in [
+    (const Locale('ar'), 'تعذّر تشغيل هذا الملف', 'الألبوم'),
+    (const Locale('fa'), 'پخش این فایل ممکن نشد', 'آلبوم'),
+  ]) {
+    testWidgets(
+      'playback errors are translated and keep details in ${locale.languageCode}',
+      (tester) async {
+        final router = await _mount(
+          tester,
+          const Size(1500, 900),
+          locale: locale,
+          player: _FailingPlayer(),
+        );
+        final context = tester.element(find.byType(ToneHarborDesktop));
+        expect(harborText(context, 'Album'), album);
+        await tester.tap(
+          find.byKey(const ValueKey('library-row-2')),
+          buttons: kSecondaryButton,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('track-menu-play')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('$message: Bad state: missing codec'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        router.dispose();
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      },
+    );
+  }
   testWidgets(
     'desktop track overflow plays the exact row through the new menu',
     (tester) async {
