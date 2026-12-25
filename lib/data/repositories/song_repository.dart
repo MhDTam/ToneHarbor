@@ -236,15 +236,32 @@ SongModel _buildSongFromCandidate(
   Map<String, List<Object>> metadata,
   List<CachedSong> newOrUpdatedCache,
 ) {
-  final file = scanned.file;
+  return buildSongFromScannedFile(
+    file: scanned.file,
+    lastModifiedMs: scanned.lastModifiedMs,
+    cacheMap: cacheMap,
+    metadata: metadata,
+    newOrUpdatedCache: newOrUpdatedCache,
+  );
+}
+
+/// Builds a [SongModel] from a scanned desktop file, keeping the cached
+/// `dateAddedSeconds` when an existing file's contents change on disk.
+@visibleForTesting
+SongModel buildSongFromScannedFile({
+  required File file,
+  required int lastModifiedMs,
+  required Map<String, CachedSong> cacheMap,
+  required Map<String, List<Object>> metadata,
+  required List<CachedSong> newOrUpdatedCache,
+}) {
   final path = file.path;
   final fileName = path.split(Platform.pathSeparator).last;
   final nameWithoutExt = fileName.replaceAll(RegExp(r'\.[^.]+$'), '');
   final album = file.parent.path.split(Platform.pathSeparator).last;
-  final dateAdded = scanned.lastModifiedMs ~/ 1000;
 
   final cached = cacheMap[normalizePath(path)];
-  if (cached != null && cached.lastModifiedMs == scanned.lastModifiedMs) {
+  if (cached != null && cached.lastModifiedMs == lastModifiedMs) {
     return SongModel(
       id: stablePathId(path),
       title: cached.title,
@@ -255,6 +272,8 @@ SongModel _buildSongFromCandidate(
       dateAdded: cached.dateAddedSeconds,
     );
   }
+
+  final dateAdded = cached?.dateAddedSeconds ?? (lastModifiedMs ~/ 1000);
 
   final row = metadata[path];
   var title = (row?[1] as String?) ?? '';
@@ -282,7 +301,7 @@ SongModel _buildSongFromCandidate(
     ..album = album
     ..durationMs = durationMs
     ..dateAddedSeconds = dateAdded
-    ..lastModifiedMs = scanned.lastModifiedMs);
+    ..lastModifiedMs = lastModifiedMs);
 
   return SongModel(
     id: stablePathId(path),
