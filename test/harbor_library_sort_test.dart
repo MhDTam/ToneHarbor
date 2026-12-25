@@ -210,4 +210,37 @@ void main() {
       [1, 2, 10],
     );
   });
+
+  group('sortHarborGroupKeys', () {
+    final tracks = [
+      song(1, 'A', 'X', 'Album 10', 'a.mp3', 300, 100),
+      song(2, 'B', 'Y', 'Album 2', 'b.mp3', 200, 300),
+      song(3, 'C', 'Y', 'Album 2', 'c.mp3', 250, 50),
+      song(4, 'D', 'Z', 'album 1', 'd.mp3', 100, 200),
+    ];
+
+    List<String> order(HarborSort mode, bool ascending) {
+      final settings = HarborSortSettings(mode: mode, ascending: ascending);
+      final groups = <String, List<SongModel>>{};
+      for (final track in sortHarborSongs(tracks, settings)) {
+        (groups[track.album] ??= []).add(track);
+      }
+      return sortHarborGroupKeys(groups, settings);
+    }
+
+    test('duration compares the total length of each group', () {
+      expect(order(HarborSort.duration, false),
+          ['Album 2', 'Album 10', 'album 1']);
+      expect(
+          order(HarborSort.duration, true), ['album 1', 'Album 10', 'Album 2']);
+    });
+
+    test('other modes keep the order of the sorted songs', () {
+      expect(order(HarborSort.album, true), ['album 1', 'Album 2', 'Album 10']);
+      expect(
+          order(HarborSort.album, false), ['Album 10', 'Album 2', 'album 1']);
+      expect(order(HarborSort.dateAdded, false),
+          ['Album 2', 'album 1', 'Album 10']);
+    });
+  });
 }

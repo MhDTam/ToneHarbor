@@ -1761,7 +1761,7 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
           onPlay: (queue) => _play(queue.first, queue),
           onAdd: () => _import(folder: true));
     }
-    final keys = groups.keys.toList();
+    final keys = sortHarborGroupKeys(groups, _sortSettings);
     return GridView.builder(
         padding: const EdgeInsets.only(top: 12),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(

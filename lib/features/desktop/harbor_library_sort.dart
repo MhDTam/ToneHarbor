@@ -160,3 +160,25 @@ List<SongModel> sortHarborSongs(
   });
   return result;
 }
+
+/// Orders Albums/Artists group keys using the active [HarborSortSettings].
+///
+/// [groups] is built from already sorted songs, so its keys follow each
+/// group's first song. Duration compares the total length of each group
+/// instead, because a card stands for all of its songs.
+List<String> sortHarborGroupKeys(
+    Map<String, List<SongModel>> groups, HarborSortSettings settings) {
+  final keys = groups.keys.toList();
+  if (settings.mode != HarborSort.duration) return keys;
+  final totalDuration = {
+    for (final entry in groups.entries)
+      entry.key: entry.value.fold(0, (sum, song) => sum + song.duration),
+  };
+  final position = {for (var i = 0; i < keys.length; i++) keys[i]: i};
+  keys.sort((a, b) {
+    final comparison = totalDuration[a]!.compareTo(totalDuration[b]!);
+    if (comparison == 0) return position[a]!.compareTo(position[b]!);
+    return settings.ascending ? comparison : -comparison;
+  });
+  return keys;
+}
