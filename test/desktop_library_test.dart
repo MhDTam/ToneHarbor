@@ -1183,6 +1183,104 @@ void main() {
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
   });
+  testWidgets(
+    'sort menu changes card order and direction in Albums and Artists tabs',
+    (tester) async {
+      final groupedSongs = [
+        SongModel(
+          id: 1,
+          title: 'Track A',
+          artist: 'Volume 10',
+          album: 'Volume 10',
+          data: r'C:\Music\v10.mp3',
+          duration: 10000,
+          dateAdded: 30,
+        ),
+        SongModel(
+          id: 2,
+          title: 'Track B',
+          artist: 'alpha',
+          album: 'alpha',
+          data: r'C:\Music\alpha.mp3',
+          duration: 30000,
+          dateAdded: 10,
+        ),
+        SongModel(
+          id: 3,
+          title: 'Track C',
+          artist: 'Volume 2',
+          album: 'Volume 2',
+          data: r'C:\Music\v2.mp3',
+          duration: 20000,
+          dateAdded: 20,
+        ),
+      ];
+      final router = await _mount(
+        tester,
+        const Size(1500, 900),
+        librarySongs: groupedSongs,
+      );
+
+      double cardX(String name) => tester.getTopLeft(find.text(name)).dx;
+
+      await tester.tap(find.text('Albums'));
+      await tester.pumpAndSettle();
+
+      // Default sort is Date added descending: Volume 10 (30), Volume 2 (20), alpha (10).
+      expect(cardX('Volume 10'), lessThan(cardX('Volume 2')));
+      expect(cardX('Volume 2'), lessThan(cardX('alpha')));
+
+      // Sort by Album (ascending): case-insensitive and natural order (Volume 2 before Volume 10).
+      await tester.tap(find.byTooltip('Sort by'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Album'));
+      await tester.pumpAndSettle();
+      expect(cardX('alpha'), lessThan(cardX('Volume 2')));
+      expect(cardX('Volume 2'), lessThan(cardX('Volume 10')));
+
+      // Switch direction to Descending.
+      await tester.tap(find.byTooltip('Sort by'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Descending'));
+      await tester.pumpAndSettle();
+      expect(cardX('Volume 10'), lessThan(cardX('Volume 2')));
+      expect(cardX('Volume 2'), lessThan(cardX('alpha')));
+
+      // Sort by Duration (descending): alpha (30s), Volume 2 (20s), Volume 10 (10s).
+      await tester.tap(find.byTooltip('Sort by'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Duration'));
+      await tester.pumpAndSettle();
+      expect(cardX('alpha'), lessThan(cardX('Volume 2')));
+      expect(cardX('Volume 2'), lessThan(cardX('Volume 10')));
+
+      // Artists tab follows the active sort mode and natural Artist sort too.
+      await tester.tap(find.text('Artists'));
+      await tester.pumpAndSettle();
+      expect(cardX('alpha'), lessThan(cardX('Volume 2')));
+      expect(cardX('Volume 2'), lessThan(cardX('Volume 10')));
+
+      await tester.tap(find.byTooltip('Sort by'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Artist'));
+      await tester.pumpAndSettle();
+      expect(cardX('alpha'), lessThan(cardX('Volume 2')));
+      expect(cardX('Volume 2'), lessThan(cardX('Volume 10')));
+
+      await tester.tap(find.byTooltip('Sort by'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Descending'));
+      await tester.pumpAndSettle();
+      expect(cardX('Volume 10'), lessThan(cardX('Volume 2')));
+      expect(cardX('Volume 2'), lessThan(cardX('alpha')));
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      router.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
   testWidgets('library checkboxes appear only after selection is enabled', (
     tester,
   ) async {

@@ -1754,7 +1754,6 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
           () => _import(folder: true),
           'Add folder');
     }
-    final keys = groups.keys.toList()..sort();
     if (_tab == 'Folders') {
       return HarborFolders(
           folders: groups,
@@ -1762,6 +1761,7 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
           onPlay: (queue) => _play(queue.first, queue),
           onAdd: () => _import(folder: true));
     }
+    final keys = groups.keys.toList();
     return GridView.builder(
         padding: const EdgeInsets.only(top: 12),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
