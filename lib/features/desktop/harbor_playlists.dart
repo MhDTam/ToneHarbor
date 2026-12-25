@@ -7,6 +7,7 @@ import '../../core/utils/artwork_widget.dart';
 import '../../data/models/song_model.dart';
 import '../../data/repositories/song_repository.dart';
 import 'harbor_artwork.dart';
+import 'harbor_search.dart';
 import '../../data/models/playlist_model.dart';
 import '../../data/repositories/playlist_repository.dart';
 import '../../services/audio/audio_player_service.dart';
@@ -453,11 +454,10 @@ class _HarborPlaylistsState extends ConsumerState<HarborPlaylists> {
 
   Widget _detail(
       PlaylistModel playlist, List<SongModel> songs, HarborTheme palette) {
-    final tracks = songs
-        .where((s) => '${s.title} ${s.artist} ${s.album}'
-            .toLowerCase()
-            .contains(_trackQuery.toLowerCase()))
-        .toList();
+    final terms = parseHarborSearchTerms(_trackQuery);
+    final tracks = terms.isEmpty
+        ? songs
+        : songs.where((s) => matchesHarborSearchTerms(s, terms)).toList();
     return LayoutBuilder(builder: (context, constraints) {
       final wide = constraints.maxWidth >= 760;
       return Padding(

@@ -6,6 +6,7 @@ import 'harbor_track_list.dart';
 import 'harbor_collections.dart';
 import 'harbor_entrance.dart';
 import 'harbor_library_sort.dart';
+import 'harbor_search.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -558,7 +559,7 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
         .expand((p) => p.songIds)
         .take(10)
         .toList();
-    final q = _search.text.trim().toLowerCase();
+    final terms = parseHarborSearchTerms(_search.text);
     final key = (
       all,
       settings.mode,
@@ -566,7 +567,7 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
       _collection,
       _tab,
       _group,
-      q,
+      terms.join(' '),
       favorites,
       recentIds.join(',')
     );
@@ -579,8 +580,7 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
         return false;
       }
       if (_collection == 'Long listens' && s.duration < 180000) return false;
-      if (q.isNotEmpty &&
-          !'${s.title} ${s.artist} ${s.album}'.toLowerCase().contains(q)) {
+      if (terms.isNotEmpty && !matchesHarborSearchTerms(s, terms)) {
         return false;
       }
       if (_group != null && _groupFor(s) != _group) return false;
