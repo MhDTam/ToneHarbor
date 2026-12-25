@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:toneharbor/core/utils/platform_utils.dart';
 import 'package:toneharbor/data/models/cached_song.dart';
+import 'package:toneharbor/data/models/song_model.dart';
 import 'package:toneharbor/data/repositories/song_repository.dart';
 
 void main() {
@@ -127,6 +129,49 @@ void main() {
       expect(song.title, 'Cached Title');
       expect(song.artist, 'Cached Artist');
       expect(song.duration, 95000);
+    });
+  });
+
+  group('filteredSongsProvider search', () {
+    SongModel song(int id, String title, String artist, String album) =>
+        SongModel(
+          id: id,
+          title: title,
+          artist: artist,
+          album: album,
+          data: '$id.mp3',
+          duration: 180000,
+          dateAdded: id,
+        );
+
+    Future<List<int>> search(String query) async {
+      final container = ProviderContainer(overrides: [
+        songLibraryProvider.overrideWith((_) async => [
+              song(1, 'Time', 'Pink Floyd', 'The Dark Side of the Moon'),
+              song(2, 'Bohemian Rhapsody', 'Queen', 'A Night at the Opera'),
+            ]),
+      ]);
+      addTearDown(container.dispose);
+      container.read(songSearchQueryProvider.notifier).state = query;
+      await container.read(songLibraryProvider.future);
+      return container
+          .read(filteredSongsProvider)
+          .requireValue
+          .map((s) => s.id)
+          .toList();
+    }
+
+    test('matches words in any order across title, artist and album',
+        () async {
+      expect(await search('floyd time'), [1]);
+      expect(await search('  RHAPSODY   bohemian\t'), [2]);
+      expect(await search('moon pink'), [1]);
+    });
+
+    test('requires every word and shows all songs for an empty query',
+        () async {
+      expect(await search('time eclipse'), isEmpty);
+      expect(await search('   '), [2, 1]);
     });
   });
 }

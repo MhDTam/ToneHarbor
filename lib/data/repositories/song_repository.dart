@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/utils/audio_formats.dart';
+import '../../features/desktop/harbor_search.dart';
 import '../models/song_model.dart';
 import 'custom_library_repository.dart';
 import '../../services/audio/metadata_scan.dart';
@@ -661,7 +662,7 @@ final sortOptionProvider =
 final songSearchQueryProvider = StateProvider<String>((ref) => '');
 
 final filteredSongsProvider = Provider<AsyncValue<List<SongModel>>>((ref) {
-  final query = ref.watch(songSearchQueryProvider).toLowerCase();
+  final terms = parseHarborSearchTerms(ref.watch(songSearchQueryProvider));
   final sortOption = ref.watch(sortOptionProvider);
   final songsAsync = ref.watch(songLibraryProvider);
 
@@ -674,16 +675,10 @@ final filteredSongsProvider = Provider<AsyncValue<List<SongModel>>>((ref) {
     final artistKeys = <SongModel, String>{};
 
     for (final song in songs) {
-      final title = song.title.toLowerCase();
-      final artist = song.artist.toLowerCase();
-      if (query.isNotEmpty &&
-          !title.contains(query) &&
-          !artist.contains(query)) {
-        continue;
-      }
+      if (!matchesHarborSearchTerms(song, terms)) continue;
       filtered.add(song);
-      titleKeys[song] = title;
-      artistKeys[song] = artist;
+      titleKeys[song] = song.title.toLowerCase();
+      artistKeys[song] = song.artist.toLowerCase();
     }
 
     switch (sortOption) {
