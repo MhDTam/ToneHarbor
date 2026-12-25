@@ -69,17 +69,18 @@ Future<void> _readMetadata((SendPort, List<String>) input) async {
   final rows = <List<Object>>[];
   var processed = 0;
   for (final path in input.$2) {
-    var title = '', artist = '';
+    var title = '', artist = '', album = '';
     var durationMs = 0;
     var ok = false;
     try {
       final metadata = readAudioTags(path);
       title = metadata.title?.trim() ?? '';
       artist = metadata.artist?.trim() ?? '';
+      album = metadata.album?.trim() ?? '';
       durationMs = metadata.duration?.inMilliseconds ?? 0;
       ok = true;
     } catch (_) {}
-    rows.add([path, title, artist, durationMs, ok]);
+    rows.add([path, title, artist, durationMs, ok, album]);
     // Deliver cancellation between files, after synchronous reader cleanup.
     if (++processed % 8 == 0) await Future<void>.delayed(Duration.zero);
   }
