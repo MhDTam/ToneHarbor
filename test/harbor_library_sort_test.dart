@@ -210,4 +210,49 @@ void main() {
       [1, 2, 10],
     );
   });
+
+  test('sortHarborGroupKeys respects mode, direction, and recent order', () {
+    final groups = {
+      'Album 10': [song(1, 'A', 'X', 'Album 10', 'a.mp3', 100, 100)],
+      'Album 2': [song(2, 'B', 'Y', 'Album 2', 'b.mp3', 500, 300)],
+      'Album 1': [song(3, 'C', 'Z', 'Album 1', 'c.mp3', 200, 200)],
+    };
+    expect(
+      sortHarborGroupKeys(
+        groups,
+        const HarborSortSettings(mode: HarborSort.album, ascending: true),
+      ),
+      ['Album 1', 'Album 2', 'Album 10'],
+    );
+    expect(
+      sortHarborGroupKeys(
+        groups,
+        const HarborSortSettings(mode: HarborSort.album, ascending: false),
+      ),
+      ['Album 10', 'Album 2', 'Album 1'],
+    );
+    expect(
+      sortHarborGroupKeys(
+        groups,
+        const HarborSortSettings(mode: HarborSort.dateAdded, ascending: false),
+      ),
+      ['Album 2', 'Album 1', 'Album 10'],
+    );
+    expect(
+      sortHarborGroupKeys(
+        groups,
+        const HarborSortSettings(mode: HarborSort.duration, ascending: false),
+      ),
+      ['Album 2', 'Album 1', 'Album 10'],
+    );
+    expect(
+      sortHarborGroupKeys(
+        groups,
+        const HarborSortSettings(
+            mode: HarborSort.recentlyPlayed, ascending: true),
+        recentIds: [3, 1],
+      ),
+      ['Album 1', 'Album 10', 'Album 2'],
+    );
+  });
 }

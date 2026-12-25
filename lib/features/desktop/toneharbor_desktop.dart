@@ -1754,7 +1754,17 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
           () => _import(folder: true),
           'Add folder');
     }
-    final keys = groups.keys.toList()..sort();
+    final sortSettings = ref.watch(harborLibrarySortProvider);
+    final recentIds = sortSettings.mode == HarborSort.recentlyPlayed
+        ? (ref.watch(playlistRepositoryProvider).valueOrNull ?? [])
+            .where((p) => p.name == 'system_recently_played')
+            .expand((p) => p.songIds)
+            .take(10)
+            .toList()
+        : const <int>[];
+    final keys = _tab == 'Folders'
+        ? (groups.keys.toList()..sort())
+        : sortHarborGroupKeys(groups, sortSettings, recentIds: recentIds);
     if (_tab == 'Folders') {
       return HarborFolders(
           folders: groups,

@@ -160,3 +160,50 @@ List<SongModel> sortHarborSongs(
   });
   return result;
 }
+
+/// Orders Albums/Artists group keys using the active [HarborSortSettings].
+List<String> sortHarborGroupKeys(
+  Map<String, List<SongModel>> groups,
+  HarborSortSettings settings, {
+  List<int> recentIds = const [],
+}) {
+  final recent = {for (var i = 0; i < recentIds.length; i++) recentIds[i]: i};
+  final latestDate = <String, int>{};
+  final totalDuration = <String, int>{};
+  final earliestRecent = <String, int>{};
+  for (final entry in groups.entries) {
+    var maxDate = 0;
+    var sumDur = 0;
+    int? minRecent;
+    for (final song in entry.value) {
+      if (song.dateAdded > maxDate) maxDate = song.dateAdded;
+      sumDur += song.duration;
+      final idx = recent[song.id];
+      if (idx != null && (minRecent == null || idx < minRecent)) {
+        minRecent = idx;
+      }
+    }
+    latestDate[entry.key] = maxDate;
+    totalDuration[entry.key] = sumDur;
+    if (minRecent != null) earliestRecent[entry.key] = minRecent;
+  }
+
+  final keys = groups.keys.toList();
+  keys.sort((a, b) {
+    if (settings.mode == HarborSort.recentlyPlayed &&
+        earliestRecent.containsKey(a) != earliestRecent.containsKey(b)) {
+      return earliestRecent.containsKey(a) ? -1 : 1;
+    }
+    var comparison = switch (settings.mode) {
+      HarborSort.dateAdded => latestDate[a]!.compareTo(latestDate[b]!),
+      HarborSort.duration => totalDuration[a]!.compareTo(totalDuration[b]!),
+      HarborSort.recentlyPlayed => (earliestRecent[a] ?? 0x7fffffff)
+          .compareTo(earliestRecent[b] ?? 0x7fffffff),
+      _ => compareNatural(a.toLowerCase(), b.toLowerCase()),
+    };
+    if (!settings.ascending) comparison = -comparison;
+    if (comparison != 0) return comparison;
+    return compareNatural(a.toLowerCase(), b.toLowerCase());
+  });
+  return keys;
+}
