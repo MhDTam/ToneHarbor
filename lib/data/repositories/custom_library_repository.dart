@@ -75,6 +75,62 @@ class CustomLibraryNotifier extends StateNotifier<CustomLibrary> {
     await _prefs?.setString(_titlesKey, jsonEncode(newTitles));
   }
 
+  /// Carries over single-file membership and any custom title when a file is
+  /// renamed on disk from [oldPath] to [newPath].
+  Future<void> renameFilePath(String oldPath, String newPath) async {
+    await ready;
+    if (!mounted) return;
+    final oldNorm = normalizePath(oldPath);
+    final newNorm = normalizePath(newPath);
+    if (oldNorm == newNorm) return;
+
+    var filesChanged = false;
+    final newFiles = <String>[];
+    final seenFiles = <String>{};
+    for (final path in state.files) {
+      final norm = normalizePath(path);
+      final candidate = norm == oldNorm ? newPath : path;
+      if (norm == oldNorm) filesChanged = true;
+      if (seenFiles.add(normalizePath(candidate))) {
+        newFiles.add(candidate);
+      }
+    }
+
+    var titlesChanged = false;
+    final newTitles = Map<String, String>.from(state.customTitles);
+    if (newTitles.containsKey(oldNorm)) {
+      final existingTitle = newTitles.remove(oldNorm)!;
+      newTitles[newNorm] = existingTitle;
+      titlesChanged = true;
+    }
+
+    var excludedChanged = false;
+    final newExcluded = state.excludedFiles
+        .where((path) => normalizePath(path) != newNorm)
+        .toList();
+    if (newExcluded.length != state.excludedFiles.length) {
+      excludedChanged = true;
+    }
+
+    if (!filesChanged && !titlesChanged && !excludedChanged) return;
+
+    state = CustomLibrary(
+      folders: state.folders,
+      files: newFiles,
+      excludedFiles: newExcluded,
+      customTitles: newTitles,
+    );
+    if (filesChanged) {
+      await _prefs?.setStringList(_filesKey, newFiles);
+    }
+    if (titlesChanged) {
+      await _prefs?.setString(_titlesKey, jsonEncode(newTitles));
+    }
+    if (excludedChanged) {
+      await _prefs?.setStringList(_excludedKey, newExcluded);
+    }
+  }
+
   Future<void> addFolder(String path) async {
     await ready;
     if (!mounted) return;

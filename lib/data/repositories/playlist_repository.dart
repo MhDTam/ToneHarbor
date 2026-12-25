@@ -71,6 +71,15 @@ class PlaylistRepositoryNotifier
     await _load();
   }
 
+  Future<void> replaceSongId(int oldId, int newId) async {
+    final touchedIds = await IsarService.replaceSongIdInPlaylists(oldId, newId);
+    if (touchedIds.isEmpty) return;
+    for (final id in touchedIds) {
+      ref.invalidate(playlistSongsProvider(id));
+    }
+    await _load();
+  }
+
   Future<void> refresh() => _load();
 
   Future<void> addToRecentlyPlayed(int songId) async {

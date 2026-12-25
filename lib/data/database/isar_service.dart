@@ -10,6 +10,24 @@ import '../models/cached_song.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 // Isar Database Service
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// Replaces [oldId] with [newId] inside [songIds] while preserving the exact
+/// position of the entry and avoiding duplicate ids.
+List<int> replacePlaylistSongId(List<int> songIds, int oldId, int newId) {
+  if (oldId == newId || !songIds.contains(oldId)) {
+    return List<int>.of(songIds);
+  }
+  final updated = <int>[];
+  final seen = <int>{};
+  for (final id in songIds) {
+    final next = id == oldId ? newId : id;
+    if (seen.add(next)) {
+      updated.add(next);
+    }
+  }
+  return updated;
+}
+
 class IsarService {
   static Isar? _instance;
 
@@ -154,6 +172,27 @@ class IsarService {
       playlist.name = newName;
       await db.playlistModels.put(playlist);
     });
+  }
+
+  /// Replaces [oldId] with [newId] in every playlist that contains [oldId],
+  /// keeping each entry at the same position, and returns the updated playlist
+  /// ids.
+  static Future<List<int>> replaceSongIdInPlaylists(
+      int oldId, int newId) async {
+    if (oldId == newId) return const [];
+    final db = await instance;
+    final touchedIds = <int>[];
+    await db.writeTxn(() async {
+      final playlists = await db.playlistModels.where().findAll();
+      for (final playlist in playlists) {
+        if (!playlist.songIds.contains(oldId)) continue;
+        playlist.songIds =
+            replacePlaylistSongId(playlist.songIds, oldId, newId);
+        await db.playlistModels.put(playlist);
+        touchedIds.add(playlist.id);
+      }
+    });
+    return touchedIds;
   }
 
   static const String recentlyPlayedPlaylistName = 'system_recently_played';

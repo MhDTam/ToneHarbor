@@ -13,12 +13,46 @@ import 'file_naming.dart';
 import '../../core/router.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../data/models/song_model.dart';
+import '../../data/repositories/artwork_preferences.dart';
 import '../../data/repositories/favorites_repository.dart';
 import '../../data/repositories/playlist_repository.dart';
 import '../../data/repositories/song_repository.dart';
 import '../../data/repositories/custom_library_repository.dart';
 import '../../services/audio/audio_player_service.dart';
 import '../../l10n/app_localizations.dart';
+
+/// Renames [song]'s file on disk to [finalName] and carries over desktop
+/// references tied to the old path/id (favorites, playlists, custom title,
+/// custom picture, and single added file entries).
+///
+/// Throws without modifying any app state if the target file already exists or
+/// the disk rename fails.
+Future<String> renameDesktopSong({
+  required SongModel song,
+  required String finalName,
+  required FavoritesNotifier favorites,
+  required PlaylistRepositoryNotifier playlists,
+  required CustomLibraryNotifier customLibrary,
+  required ArtworkPreferences artwork,
+  Future<void> Function()? onRenamed,
+}) async {
+  final file = File(song.data);
+  final newPath = p.join(file.parent.path, finalName);
+  if (await File(newPath).exists()) {
+    throw FileSystemException('Target file already exists', newPath);
+  }
+  final renamed = await file.rename(newPath);
+  final actualNewPath = renamed.path;
+  final oldId = song.id;
+  final newId = stablePathId(actualNewPath);
+
+  await favorites.replaceId(oldId, newId);
+  await playlists.replaceSongId(oldId, newId);
+  await customLibrary.renameFilePath(song.data, actualNewPath);
+  await artwork.renameTrackKey(song.data, actualNewPath);
+  await onRenamed?.call();
+  return actualNewPath;
+}
 
 class SongOptionsModal {
   /// Reuse the existing guarded file actions from desktop context menus.
@@ -320,8 +354,17 @@ class SongOptionsModal {
                       }
                       return;
                     }
-                    await file.rename(newPath);
-                    ref.invalidate(songLibraryProvider);
+                    await renameDesktopSong(
+                      song: song,
+                      finalName: finalName,
+                      favorites: ref.read(favoritesProvider.notifier),
+                      playlists: ref.read(playlistRepositoryProvider.notifier),
+                      customLibrary: ref.read(customLibraryProvider.notifier),
+                      artwork: ref.read(artworkPreferencesProvider.notifier),
+                      onRenamed: () async {
+                        ref.invalidate(songLibraryProvider);
+                      },
+                    );
                     if (context.mounted) {
                       AppToast.success(context, l.songRenamed);
                     }
