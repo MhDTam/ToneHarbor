@@ -15,7 +15,32 @@ import '../../services/ffmpeg_service.dart';
 import '../../services/audio/audio_player_service.dart';
 import '../../core/utils/app_toast.dart';
 import '../../services/audio/artwork_provider.dart';
+import '../../services/audio/safe_metadata_reader.dart';
 import '../../l10n/app_localizations.dart';
+
+/// Determines the initial album text shown in the metadata editor.
+/// When [fileAlbumTag] is available from disk it takes precedence over the
+/// library display fallback (such as the parent folder name).
+String resolveInitialEditorAlbum(SongModel song, {String? fileAlbumTag}) {
+  if (fileAlbumTag != null) {
+    return fileAlbumTag.trim();
+  }
+  final fallback = song.album.trim();
+  if (fallback == '<unknown>' || fallback == 'Unknown Album') {
+    return '';
+  }
+  return fallback;
+}
+
+/// Returns the album value to write on save, or `null` when unchanged so the
+/// existing file tag is left untouched.
+String? resolveAlbumForMetadataSave({
+  required String currentAlbumInput,
+  required String initialAlbum,
+}) {
+  final trimmed = currentAlbumInput.trim();
+  return trimmed != initialAlbum ? trimmed : null;
+}
 
 class MetadataEditorScreen extends ConsumerStatefulWidget {
   final SongModel song;
@@ -31,6 +56,7 @@ class _MetadataEditorScreenState extends ConsumerState<MetadataEditorScreen> {
   late TextEditingController _titleCtrl;
   late TextEditingController _artistCtrl;
   late TextEditingController _albumCtrl;
+  late String _initialAlbum;
 
   String? _selectedImagePath;
   bool _isSaving = false;
@@ -44,11 +70,17 @@ class _MetadataEditorScreenState extends ConsumerState<MetadataEditorScreen> {
                 widget.song.artist == 'Unknown Artist')
             ? ''
             : widget.song.artist);
-    _albumCtrl = TextEditingController(
-        text: (widget.song.album == '<unknown>' ||
-                widget.song.album == 'Unknown Album')
-            ? ''
-            : widget.song.album);
+    String? fileAlbumTag;
+    if (isDesktop) {
+      try {
+        fileAlbumTag = readAudioTags(widget.song.data).album ?? '';
+      } catch (_) {}
+    }
+    _initialAlbum = resolveInitialEditorAlbum(
+      widget.song,
+      fileAlbumTag: fileAlbumTag,
+    );
+    _albumCtrl = TextEditingController(text: _initialAlbum);
   }
 
   @override
@@ -118,7 +150,10 @@ class _MetadataEditorScreenState extends ConsumerState<MetadataEditorScreen> {
         outputPath: tempPath,
         title: _titleCtrl.text.trim(),
         artist: _artistCtrl.text.trim(),
-        album: _albumCtrl.text.trim(),
+        album: resolveAlbumForMetadataSave(
+          currentAlbumInput: _albumCtrl.text,
+          initialAlbum: _initialAlbum,
+        ),
         imagePath: _selectedImagePath,
       );
 

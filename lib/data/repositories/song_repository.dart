@@ -13,6 +13,9 @@ import '../database/isar_service.dart';
 import '../models/cached_song.dart';
 import 'package:on_audio_query/on_audio_query.dart' as aq;
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const desktopAlbumCacheMigratedKey = 'desktop_song_cache_album_tag_v1';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Song Library Provider (Cross-Platform)
@@ -63,6 +66,9 @@ Future<List<SongModel>> _scanDesktopMusicLibrary(
   final allCachedSongs = await isar.cachedSongs.where().findAll();
   final cacheMap = {for (final e in allCachedSongs) normalizePath(e.path): e};
   final newOrUpdatedCache = <CachedSong>[];
+  final prefs = await SharedPreferences.getInstance();
+  final refreshCacheForAlbumTags =
+      !(prefs.getBool(desktopAlbumCacheMigratedKey) ?? false);
 
   final folderPaths = <String>[];
   final individualFiles = <String>[];
@@ -127,7 +133,11 @@ Future<List<SongModel>> _scanDesktopMusicLibrary(
   final needsMetadata = <String>[];
   for (final candidate in candidates) {
     final cached = cacheMap[normalizePath(candidate.file.path)];
-    if (cached == null || cached.lastModifiedMs != candidate.lastModifiedMs) {
+    if (shouldReadMetadataForCandidate(
+      cached,
+      candidate.lastModifiedMs,
+      forceRefresh: refreshCacheForAlbumTags,
+    )) {
       needsMetadata.add(candidate.file.path);
     }
   }
@@ -148,7 +158,12 @@ Future<List<SongModel>> _scanDesktopMusicLibrary(
   for (final candidate in candidates) {
     if (scan.cancelled) return <SongModel>[];
     final song = _buildSongFromCandidate(
-        candidate, cacheMap, metadata, newOrUpdatedCache);
+      candidate,
+      cacheMap,
+      metadata,
+      newOrUpdatedCache,
+      forceRefresh: refreshCacheForAlbumTags,
+    );
     final title = customLib.customTitles[normalizePath(candidate.file.path)];
     songs.add(title == null || title.isEmpty
         ? song
@@ -172,6 +187,9 @@ Future<List<SongModel>> _scanDesktopMusicLibrary(
     await isar.writeTxn(() async {
       await isar.cachedSongs.putAll(newOrUpdatedCache);
     });
+  }
+  if (refreshCacheForAlbumTags && !scan.cancelled) {
+    await prefs.setBool(desktopAlbumCacheMigratedKey, true);
   }
 
   return songs;
@@ -228,25 +246,37 @@ Future<void> _collectAudioFiles(
   }
 }
 
+/// Returns whether metadata tags must be read from disk for a scanned file.
+@visibleForTesting
+bool shouldReadMetadataForCandidate(
+  CachedSong? cached,
+  int lastModifiedMs, {
+  bool forceRefresh = false,
+}) =>
+    forceRefresh || cached == null || cached.lastModifiedMs != lastModifiedMs;
+
 /// Builds a [SongModel] from a scanned file, reusing the Isar tag cache when
 /// the file has not been modified since the previous scan.
 SongModel _buildSongFromCandidate(
   _ScannedFile scanned,
   Map<String, CachedSong> cacheMap,
   Map<String, List<Object>> metadata,
-  List<CachedSong> newOrUpdatedCache,
-) {
+  List<CachedSong> newOrUpdatedCache, {
+  bool forceRefresh = false,
+}) {
   return buildSongFromScannedFile(
     file: scanned.file,
     lastModifiedMs: scanned.lastModifiedMs,
     cacheMap: cacheMap,
     metadata: metadata,
     newOrUpdatedCache: newOrUpdatedCache,
+    forceRefresh: forceRefresh,
   );
 }
 
 /// Builds a [SongModel] from a scanned desktop file, keeping the cached
-/// `dateAddedSeconds` when an existing file's contents change on disk.
+/// `dateAddedSeconds` when an existing file changes, using the album tag when
+/// present, and falling back to the parent folder name only when empty.
 @visibleForTesting
 SongModel buildSongFromScannedFile({
   required File file,
@@ -254,19 +284,23 @@ SongModel buildSongFromScannedFile({
   required Map<String, CachedSong> cacheMap,
   required Map<String, List<Object>> metadata,
   required List<CachedSong> newOrUpdatedCache,
+  bool forceRefresh = false,
 }) {
   final path = file.path;
   final fileName = path.split(Platform.pathSeparator).last;
   final nameWithoutExt = fileName.replaceAll(RegExp(r'\.[^.]+$'), '');
-  final album = file.parent.path.split(Platform.pathSeparator).last;
+  final folderName = file.parent.path.split(Platform.pathSeparator).last;
 
   final cached = cacheMap[normalizePath(path)];
-  if (cached != null && cached.lastModifiedMs == lastModifiedMs) {
+  if (!forceRefresh &&
+      cached != null &&
+      cached.lastModifiedMs == lastModifiedMs) {
+    final cachedAlbum = cached.album.trim();
     return SongModel(
       id: stablePathId(path),
       title: cached.title,
       artist: cached.artist,
-      album: album,
+      album: cachedAlbum.isNotEmpty ? cachedAlbum : folderName,
       data: path,
       duration: cached.durationMs,
       dateAdded: cached.dateAddedSeconds,
@@ -280,6 +314,9 @@ SongModel buildSongFromScannedFile({
   var artist = (row?[2] as String?) ?? '';
   final durationMs = (row?[3] as int?) ?? 0;
   final tagsRead = (row?[4] as bool?) ?? false;
+  final albumTag =
+      (row != null && row.length > 5 ? row[5] as String? : null)?.trim() ?? '';
+  final album = albumTag.isNotEmpty ? albumTag : folderName;
 
   if (title.isEmpty) title = nameWithoutExt;
   if (artist.isEmpty) {
@@ -298,7 +335,7 @@ SongModel buildSongFromScannedFile({
     ..path = path
     ..title = title
     ..artist = artist
-    ..album = album
+    ..album = albumTag
     ..durationMs = durationMs
     ..dateAddedSeconds = dateAdded
     ..lastModifiedMs = lastModifiedMs);

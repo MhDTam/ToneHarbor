@@ -5,6 +5,7 @@ import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 typedef AudioTags = ({
   String? title,
   String? artist,
+  String? album,
   Duration? duration,
   Uint8List? artwork
 });
@@ -18,6 +19,7 @@ AudioTags readAudioTags(String path, {bool includeArtwork = false}) {
     return (
       title: metadata.title,
       artist: metadata.artist,
+      album: metadata.album,
       duration: metadata.duration,
       artwork: metadata.pictures.isEmpty
           ? null
