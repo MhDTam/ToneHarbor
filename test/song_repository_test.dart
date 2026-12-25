@@ -129,4 +129,26 @@ void main() {
       expect(song.duration, 95000);
     });
   });
+
+  group('songSearchTerms / matchesSongSearchTerms', () {
+    test('splits trimmed queries on whitespace', () {
+      expect(songSearchTerms('   '), isEmpty);
+      expect(songSearchTerms('  Pink   Time\tFloyd '), ['pink', 'time', 'floyd']);
+    });
+
+    test('matches words in any order across title and artist', () {
+      expect(
+        matchesSongSearchTerms('time', 'pink floyd', songSearchTerms('floyd time')),
+        isTrue,
+      );
+      expect(
+        matchesSongSearchTerms('bohemian rhapsody', 'queen', songSearchTerms('rhapsody bohemian')),
+        isTrue,
+      );
+      expect(
+        matchesSongSearchTerms('time', 'pink floyd', songSearchTerms('time eclipse')),
+        isFalse,
+      );
+    });
+  });
 }

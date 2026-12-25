@@ -571,6 +571,7 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
       recentIds.join(',')
     );
     if (_filteredKey == key) return _filteredSongs;
+    final queryTerms = songSearchTerms(q);
     final songs = all.where((s) {
       if (_collection == 'Liked Songs' && !favorites.contains(s.id)) {
         return false;
@@ -579,8 +580,13 @@ class _ToneHarborDesktopState extends ConsumerState<ToneHarborDesktop> {
         return false;
       }
       if (_collection == 'Long listens' && s.duration < 180000) return false;
-      if (q.isNotEmpty &&
-          !'${s.title} ${s.artist} ${s.album}'.toLowerCase().contains(q)) {
+      if (queryTerms.isNotEmpty &&
+          !matchesSongSearchTerms(
+            s.title.toLowerCase(),
+            s.artist.toLowerCase(),
+            queryTerms,
+            lowerAlbum: s.album.toLowerCase(),
+          )) {
         return false;
       }
       if (_group != null && _groupFor(s) != _group) return false;

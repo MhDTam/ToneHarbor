@@ -660,8 +660,34 @@ final sortOptionProvider =
 // Search filter
 final songSearchQueryProvider = StateProvider<String>((ref) => '');
 
+/// Returns true when every whitespace-separated term in [queryTerms] matches
+/// the lower-cased [title], [artist], or [album] (word order independent).
+bool matchesSongSearchTerms(
+  String lowerTitle,
+  String lowerArtist,
+  List<String> queryTerms, {
+  String lowerAlbum = '',
+}) {
+  for (final term in queryTerms) {
+    if (!lowerTitle.contains(term) &&
+        !lowerArtist.contains(term) &&
+        !lowerAlbum.contains(term)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Splits a search query into lower-cased non-empty whitespace-separated terms.
+List<String> songSearchTerms(String query) => query
+    .trim()
+    .toLowerCase()
+    .split(RegExp(r'\s+'))
+    .where((term) => term.isNotEmpty)
+    .toList(growable: false);
+
 final filteredSongsProvider = Provider<AsyncValue<List<SongModel>>>((ref) {
-  final query = ref.watch(songSearchQueryProvider).toLowerCase();
+  final queryTerms = songSearchTerms(ref.watch(songSearchQueryProvider));
   final sortOption = ref.watch(sortOptionProvider);
   final songsAsync = ref.watch(songLibraryProvider);
 
@@ -676,9 +702,8 @@ final filteredSongsProvider = Provider<AsyncValue<List<SongModel>>>((ref) {
     for (final song in songs) {
       final title = song.title.toLowerCase();
       final artist = song.artist.toLowerCase();
-      if (query.isNotEmpty &&
-          !title.contains(query) &&
-          !artist.contains(query)) {
+      if (queryTerms.isNotEmpty &&
+          !matchesSongSearchTerms(title, artist, queryTerms)) {
         continue;
       }
       filtered.add(song);
