@@ -68,6 +68,60 @@ final harborLibrarySortProvider =
     StateNotifierProvider<HarborSortNotifier, HarborSortSettings>(
         (_) => HarborSortNotifier());
 
+bool _isDigit(int codeUnit) => codeUnit >= 0x30 && codeUnit <= 0x39;
+
+int compareNatural(String a, String b) {
+  var i = 0;
+  var j = 0;
+  var leadingZeroTieBreaker = 0;
+
+  while (i < a.length && j < b.length) {
+    final ca = a.codeUnitAt(i);
+    final cb = b.codeUnitAt(j);
+    if (_isDigit(ca) && _isDigit(cb)) {
+      final aStart = i;
+      while (i < a.length && _isDigit(a.codeUnitAt(i))) {
+        i++;
+      }
+      final bStart = j;
+      while (j < b.length && _isDigit(b.codeUnitAt(j))) {
+        j++;
+      }
+
+      var aNonZero = aStart;
+      while (aNonZero < i && a.codeUnitAt(aNonZero) == 0x30) {
+        aNonZero++;
+      }
+      var bNonZero = bStart;
+      while (bNonZero < j && b.codeUnitAt(bNonZero) == 0x30) {
+        bNonZero++;
+      }
+
+      final aLen = i - aNonZero;
+      final bLen = j - bNonZero;
+      if (aLen != bLen) return aLen.compareTo(bLen);
+
+      for (var k = 0; k < aLen; k++) {
+        final diff =
+            a.codeUnitAt(aNonZero + k).compareTo(b.codeUnitAt(bNonZero + k));
+        if (diff != 0) return diff;
+      }
+
+      if (leadingZeroTieBreaker == 0) {
+        leadingZeroTieBreaker = (i - aStart).compareTo(j - bStart);
+      }
+    } else {
+      if (ca != cb) return ca.compareTo(cb);
+      i++;
+      j++;
+    }
+  }
+
+  if (i < a.length) return 1;
+  if (j < b.length) return -1;
+  return leadingZeroTieBreaker;
+}
+
 List<SongModel> sortHarborSongs(
     List<SongModel> songs, HarborSortSettings settings,
     {List<int> recentIds = const []}) {
@@ -96,14 +150,13 @@ List<SongModel> sortHarborSongs(
       HarborSort.duration => a.duration.compareTo(b.duration),
       HarborSort.recentlyPlayed =>
         (recent[a.id] ?? 0x7fffffff).compareTo(recent[b.id] ?? 0x7fffffff),
-      _ => text[a.id]!.compareTo(text[b.id]!),
+      _ => compareNatural(text[a.id]!, text[b.id]!),
     };
     if (!settings.ascending) comparison = -comparison;
-    return comparison != 0
-        ? comparison
-        : a.title.toLowerCase().compareTo(b.title.toLowerCase()) != 0
-            ? a.title.toLowerCase().compareTo(b.title.toLowerCase())
-            : a.id.compareTo(b.id);
+    if (comparison != 0) return comparison;
+    final titleComparison =
+        compareNatural(a.title.toLowerCase(), b.title.toLowerCase());
+    return titleComparison != 0 ? titleComparison : a.id.compareTo(b.id);
   });
   return result;
 }
