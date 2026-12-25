@@ -102,6 +102,18 @@ class ArtworkPreferences extends StateNotifier<Map<String, String>> {
     if (mounted) state = updated;
   }
 
+  Future<void> renameTrackKey(String oldPath, String newPath) async {
+    await ready;
+    final oldKey = trackPictureKey(oldPath);
+    final newKey = trackPictureKey(newPath);
+    if (oldKey == newKey || !state.containsKey(oldKey)) return;
+    final updated = {...state};
+    final picture = updated.remove(oldKey)!;
+    updated[newKey] = picture;
+    await _save(updated);
+    if (mounted) state = updated;
+  }
+
   Future<void> selectPlaybackCover(PlaybackCover cover) async {
     await ready;
     final updated = {...state, 'preset:player': cover.name}

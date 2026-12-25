@@ -45,6 +45,18 @@ class FavoritesNotifier extends StateNotifier<Set<int>> {
     await prefs.setStringList(
         _kFavoritesKey, current.map((e) => e.toString()).toList());
   }
+
+  Future<void> replaceId(int oldId, int newId) async {
+    await _ready;
+    if (!mounted || oldId == newId || !state.contains(oldId)) return;
+    final current = Set<int>.of(state)
+      ..remove(oldId)
+      ..add(newId);
+    state = current;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+        _kFavoritesKey, current.map((id) => '$id').toList());
+  }
 }
 
 final favoritesProvider =
