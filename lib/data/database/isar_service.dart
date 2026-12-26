@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:isar_community/isar.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../core/utils/platform_utils.dart';
 import '../models/playlist_model.dart';
 import '../models/conversion_history_model.dart';
 import '../models/action_history_model.dart';
@@ -27,6 +28,18 @@ List<int> replacePlaylistSongId(List<int> songIds, int oldId, int newId) {
   }
   return updated;
 }
+
+/// Copies a [CachedSong] metadata record onto [newPath] while keeping its
+/// original [CachedSong.dateAddedSeconds] and scanned tag metadata.
+CachedSong buildRenamedCachedSong(CachedSong existing, String newPath) =>
+    CachedSong()
+      ..path = newPath
+      ..title = existing.title
+      ..artist = existing.artist
+      ..album = existing.album
+      ..durationMs = existing.durationMs
+      ..dateAddedSeconds = existing.dateAddedSeconds
+      ..lastModifiedMs = existing.lastModifiedMs;
 
 class IsarService {
   static Isar? _instance;
@@ -99,6 +112,26 @@ class IsarService {
       debugPrint('Failed to close Isar: $e');
     }
     _instance = null;
+  }
+
+  /// Moves cached song metadata from [oldPath] to [newPath] so a renamed track
+  /// keeps its original [CachedSong.dateAddedSeconds] across rescans, leaving
+  /// no stale entry for [oldPath]. Safe no-op if no entry matches [oldPath].
+  static Future<void> renameCachedSong(String oldPath, String newPath) async {
+    final oldNorm = normalizePath(oldPath);
+    if (oldNorm == normalizePath(newPath)) return;
+    final db = await instance;
+    await db.writeTxn(() async {
+      final matches = (await db.cachedSongs.where().findAll())
+          .where((entry) => normalizePath(entry.path) == oldNorm)
+          .toList();
+      if (matches.isEmpty) return;
+      final existing = matches.first;
+      for (final entry in matches) {
+        await db.cachedSongs.delete(entry.id);
+      }
+      await db.cachedSongs.put(buildRenamedCachedSong(existing, newPath));
+    });
   }
 
   // ── Playlists ──────────────────────────────────────────────────────────────
