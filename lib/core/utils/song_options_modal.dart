@@ -12,6 +12,7 @@ import 'app_icons.dart';
 import 'file_naming.dart';
 import '../../core/router.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../data/database/isar_service.dart';
 import '../../data/models/song_model.dart';
 import '../../data/repositories/artwork_preferences.dart';
 import '../../data/repositories/favorites_repository.dart';
@@ -34,6 +35,7 @@ Future<String> renameDesktopSong({
   required PlaylistRepositoryNotifier playlists,
   required CustomLibraryNotifier customLibrary,
   required ArtworkPreferences artwork,
+  Future<void> Function(String oldPath, String newPath)? renameCachedSong,
   Future<void> Function()? onRenamed,
 }) async {
   final file = File(song.data);
@@ -50,6 +52,10 @@ Future<String> renameDesktopSong({
   await playlists.replaceSongId(oldId, newId);
   await customLibrary.renameFilePath(song.data, actualNewPath);
   await artwork.renameTrackKey(song.data, actualNewPath);
+  await (renameCachedSong ?? IsarService.renameCachedSong)(
+    song.data,
+    actualNewPath,
+  );
   await onRenamed?.call();
   return actualNewPath;
 }

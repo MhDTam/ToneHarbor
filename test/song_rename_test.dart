@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:toneharbor/core/utils/platform_utils.dart';
 import 'package:toneharbor/core/utils/song_options_modal.dart';
 import 'package:toneharbor/data/database/isar_service.dart';
+import 'package:toneharbor/data/models/cached_song.dart';
 import 'package:toneharbor/data/models/playlist_model.dart';
 import 'package:toneharbor/data/models/song_model.dart';
 import 'package:toneharbor/data/repositories/artwork_preferences.dart';
@@ -51,6 +52,29 @@ void main() {
       expect(replacePlaylistSongId([10, 20, 99, 30], 20, 99), [10, 99, 30]);
       expect(replacePlaylistSongId([10, 30], 20, 99), [10, 30]);
       expect(replacePlaylistSongId([10, 20, 30], 20, 20), [10, 20, 30]);
+    });
+  });
+
+  group('buildRenamedCachedSong', () {
+    test('preserves dateAddedSeconds and metadata on the new path', () {
+      final existing = CachedSong()
+        ..path = r'C:\music\old.mp3'
+        ..title = 'Original'
+        ..artist = 'Artist'
+        ..album = 'Album'
+        ..durationMs = 185000
+        ..dateAddedSeconds = 1700000123
+        ..lastModifiedMs = 1700009999000;
+
+      final moved = buildRenamedCachedSong(existing, r'C:\music\new.mp3');
+
+      expect(moved.path, r'C:\music\new.mp3');
+      expect(moved.title, 'Original');
+      expect(moved.artist, 'Artist');
+      expect(moved.album, 'Album');
+      expect(moved.durationMs, 185000);
+      expect(moved.dateAddedSeconds, 1700000123);
+      expect(moved.lastModifiedMs, 1700009999000);
     });
   });
 
@@ -118,6 +142,7 @@ void main() {
       );
 
       var refreshed = 0;
+      final cachedMoves = <(String, String)>[];
       final renamedPath = await renameDesktopSong(
         song: song,
         finalName: 'new_name.mp3',
@@ -125,6 +150,8 @@ void main() {
         playlists: playlists,
         customLibrary: customLibrary,
         artwork: artwork,
+        renameCachedSong: (oldPath, newPath) async =>
+            cachedMoves.add((oldPath, newPath)),
         onRenamed: () async => refreshed++,
       );
 
@@ -132,6 +159,7 @@ void main() {
       expect(await oldFile.exists(), isFalse);
       expect(await File(expectedNewPath).exists(), isTrue);
       expect(refreshed, 1);
+      expect(cachedMoves, [(oldFile.path, expectedNewPath)]);
 
       // Favorite carried over.
       expect(favorites.state, {otherBefore, newId});
@@ -225,6 +253,7 @@ void main() {
       );
 
       var refreshed = 0;
+      final cachedMoves = <(String, String)>[];
       await expectLater(
         renameDesktopSong(
           song: song,
@@ -233,12 +262,15 @@ void main() {
           playlists: playlists,
           customLibrary: customLibrary,
           artwork: artwork,
+          renameCachedSong: (oldPath, newPath) async =>
+              cachedMoves.add((oldPath, newPath)),
           onRenamed: () async => refreshed++,
         ),
         throwsA(isA<FileSystemException>()),
       );
 
       expect(refreshed, 0);
+      expect(cachedMoves, isEmpty);
       expect(await oldFile.readAsString(), 'first-audio');
       expect(await existingTarget.readAsString(), 'second-audio');
       expect(favorites.state, {oldId});
@@ -290,6 +322,7 @@ void main() {
       );
 
       var refreshed = 0;
+      final cachedMoves = <(String, String)>[];
       await expectLater(
         renameDesktopSong(
           song: song,
@@ -298,12 +331,15 @@ void main() {
           playlists: playlists,
           customLibrary: customLibrary,
           artwork: artwork,
+          renameCachedSong: (oldPath, newPath) async =>
+              cachedMoves.add((oldPath, newPath)),
           onRenamed: () async => refreshed++,
         ),
         throwsA(isA<FileSystemException>()),
       );
 
       expect(refreshed, 0);
+      expect(cachedMoves, isEmpty);
       expect(favorites.state, {oldId});
       expect(playlists.state.value!.single.songIds, [oldId]);
       expect(customLibrary.state.files, [missingPath]);
@@ -352,6 +388,7 @@ void main() {
         playlists: playlists,
         customLibrary: customLibrary,
         artwork: artwork,
+        renameCachedSong: (_, __) async {},
       );
 
       expect(favorites.state, {newId});
