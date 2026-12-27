@@ -37,6 +37,11 @@ class ToneHarborAudioHandler extends BaseAudioHandler with SeekHandler {
   int _currentRepeatCount = 0;
   bool _sleepAfterTrack = false;
   bool _sleepAfterQueue = false;
+  final Random _random;
+  static const int _maxShuffleHistory = 200;
+  final List<int> _shuffleHistory = [];
+  int _shuffleCursor = -1;
+  final List<int> _shuffleRemaining = [];
 
   void setSleepBoundary({bool track = false, bool queue = false}) {
     _sleepAfterTrack = track;
@@ -63,8 +68,9 @@ class ToneHarborAudioHandler extends BaseAudioHandler with SeekHandler {
   /// when the song has no album art of its own.
   Uri? _fallbackArtUri;
 
-  ToneHarborAudioHandler({AudioPlayer? player})
-    : _player = player ?? AudioPlayer() {
+  ToneHarborAudioHandler({AudioPlayer? player, Random? random})
+    : _player = player ?? AudioPlayer(),
+      _random = random ?? Random() {
     unawaited(_loadFallbackArt());
     // ═══════════════════════════════════════════════════════════════════════
     // CRITICAL: Pipe just_audio events → audio_service playbackState
@@ -219,6 +225,11 @@ class ToneHarborAudioHandler extends BaseAudioHandler with SeekHandler {
         break;
       case 'toggleShuffle':
         _isShuffle = !_isShuffle;
+        if (_isShuffle) {
+          _resetShuffleState();
+        } else {
+          _clearShuffleState();
+        }
         _broadcastCustomState();
         break;
     }
@@ -256,6 +267,11 @@ class ToneHarborAudioHandler extends BaseAudioHandler with SeekHandler {
 
     _currentIndex = index;
     _currentRepeatCount = 0;
+    if (_isShuffle) {
+      _resetShuffleState();
+    } else {
+      _clearShuffleState();
+    }
 
     if (reload) {
       if (!await _loadTrack(_currentIndex)) return;
@@ -553,17 +569,118 @@ class ToneHarborAudioHandler extends BaseAudioHandler with SeekHandler {
     await skipToNext();
   }
 
-  /// A random queue index that is different from the current one when the
-  /// queue holds more than a single track (avoids "shuffle" replaying the same
-  /// song back-to-back).
-  int _randomOtherIndex() {
+  void _clearShuffleState() {
+    _shuffleHistory.clear();
+    _shuffleCursor = -1;
+    _shuffleRemaining.clear();
+  }
+
+  void _resetShuffleState() {
+    _clearShuffleState();
+    final len = _queueSubject.value.length;
+    if (len == 0) return;
+    final current = _currentIndex.clamp(0, len - 1);
+    _shuffleHistory.add(current);
+    _shuffleCursor = 0;
+    _refillShuffleRemaining(len, exclude: current);
+  }
+
+  void _refillShuffleRemaining(int len, {int? exclude}) {
+    _shuffleRemaining.clear();
+    for (var i = 0; i < len; i++) {
+      if (i != exclude) _shuffleRemaining.add(i);
+    }
+    _shuffleRemaining.shuffle(_random);
+    if (exclude == null &&
+        _shuffleRemaining.length > 1 &&
+        _shuffleRemaining.first == _currentIndex) {
+      final swapIdx = 1 + _random.nextInt(_shuffleRemaining.length - 1);
+      final tmp = _shuffleRemaining[0];
+      _shuffleRemaining[0] = _shuffleRemaining[swapIdx];
+      _shuffleRemaining[swapIdx] = tmp;
+    }
+  }
+
+  void _pruneShuffleState(int len) {
+    if (len == 0) {
+      _clearShuffleState();
+      return;
+    }
+    _shuffleRemaining.removeWhere((i) => i < 0 || i >= len);
+    if (_shuffleHistory.isEmpty) {
+      _resetShuffleState();
+      return;
+    }
+    final kept = <int>[];
+    var adjustedCursor = -1;
+    for (var i = 0; i < _shuffleHistory.length; i++) {
+      final idx = _shuffleHistory[i];
+      if (idx >= 0 && idx < len) {
+        kept.add(idx);
+        if (i <= _shuffleCursor) adjustedCursor = kept.length - 1;
+      }
+    }
+    _shuffleHistory
+      ..clear()
+      ..addAll(kept);
+    if (_shuffleHistory.isEmpty) {
+      _resetShuffleState();
+    } else {
+      _shuffleCursor = adjustedCursor.clamp(0, _shuffleHistory.length - 1);
+    }
+  }
+
+  void _recordShuffleChoice(int index) {
+    final len = _queueSubject.value.length;
+    _pruneShuffleState(len);
+    if (len == 0) return;
+    if (_shuffleCursor < _shuffleHistory.length - 1) {
+      _shuffleHistory.removeRange(_shuffleCursor + 1, _shuffleHistory.length);
+    }
+    if (_shuffleHistory.isEmpty || _shuffleHistory.last != index) {
+      _shuffleHistory.add(index);
+      if (_shuffleHistory.length > _maxShuffleHistory) {
+        _shuffleHistory.removeAt(0);
+      }
+    }
+    _shuffleCursor = _shuffleHistory.length - 1;
+    _shuffleRemaining.remove(index);
+  }
+
+  /// Next queue index under shuffle: replays forward history if the user
+  /// stepped back, otherwise pulls the next unplayed index from the current
+  /// shuffled round before starting a new round.
+  int _nextShuffleIndex() {
     final len = _queueSubject.value.length;
     if (len <= 1) return 0;
-    int index;
-    do {
-      index = Random().nextInt(len);
-    } while (index == _currentIndex);
-    return index;
+    _pruneShuffleState(len);
+    if (_shuffleCursor < _shuffleHistory.length - 1) {
+      _shuffleCursor++;
+      return _shuffleHistory[_shuffleCursor];
+    }
+    if (_shuffleRemaining.isEmpty) {
+      _refillShuffleRemaining(len);
+    }
+    final next = _shuffleRemaining.removeAt(0);
+    _shuffleHistory.add(next);
+    if (_shuffleHistory.length > _maxShuffleHistory) {
+      _shuffleHistory.removeAt(0);
+    }
+    _shuffleCursor = _shuffleHistory.length - 1;
+    return next;
+  }
+
+  /// Previous queue index under shuffle, or null when already at the start of
+  /// shuffle history.
+  int? _previousShuffleIndex() {
+    final len = _queueSubject.value.length;
+    if (len <= 1) return 0;
+    _pruneShuffleState(len);
+    if (_shuffleCursor > 0) {
+      _shuffleCursor--;
+      return _shuffleHistory[_shuffleCursor];
+    }
+    return null;
   }
 
   @override
@@ -574,7 +691,7 @@ class ToneHarborAudioHandler extends BaseAudioHandler with SeekHandler {
     int nextIndex = _currentIndex + 1;
 
     if (_isShuffle) {
-      nextIndex = _randomOtherIndex();
+      nextIndex = _nextShuffleIndex();
     } else if (nextIndex >= _queueSubject.value.length) {
       await _player.pause();
       await _player.seek(Duration.zero);
@@ -593,7 +710,12 @@ class ToneHarborAudioHandler extends BaseAudioHandler with SeekHandler {
     _currentRepeatCount = 0;
     int prevIndex = _currentIndex - 1;
     if (_isShuffle) {
-      prevIndex = _randomOtherIndex();
+      final previous = _previousShuffleIndex();
+      if (previous == null) {
+        await _player.seek(Duration.zero);
+        return;
+      }
+      prevIndex = previous;
     } else if (prevIndex < 0) {
       prevIndex = _queueSubject.value.length - 1;
     }
@@ -608,6 +730,7 @@ class ToneHarborAudioHandler extends BaseAudioHandler with SeekHandler {
     if (index >= 0 && index < _queueSubject.value.length) {
       _currentRepeatCount = 0;
       _currentIndex = index;
+      if (_isShuffle) _recordShuffleChoice(index);
       if (!await _loadTrack(_currentIndex)) return;
       _startPlaying();
     }

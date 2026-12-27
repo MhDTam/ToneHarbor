@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rxdart/rxdart.dart';
@@ -193,5 +194,105 @@ void main() {
     await _flush();
     expect(handler.currentIndex, 2);
     expect(engine.loads.length, 3);
+  });
+
+  group('shuffle history and non-repeating cycle', () {
+    final fiveSongs = List.generate(
+      5,
+      (i) => SongModel(
+        id: i + 1,
+        title: 'Track ${i + 1}',
+        artist: '',
+        album: '',
+        data: 'C:/Music/track-${i + 1}.mp3',
+        duration: 60000,
+        dateAdded: i,
+      ),
+    );
+
+    test('next plays every track once per round and avoids back-to-back repeat',
+        () async {
+      final engine = _Engine();
+      final handler = ToneHarborAudioHandler(player: engine, random: Random(7));
+      addTearDown(handler.onTaskRemoved);
+      await handler.setQueueFromSongs(fiveSongs, 0);
+      await handler.customAction('toggleShuffle');
+
+      final round1 = <int>[handler.currentIndex!];
+      for (var i = 0; i < 4; i++) {
+        await handler.skipToNext();
+        round1.add(handler.currentIndex!);
+      }
+      expect(round1.toSet(), {0, 1, 2, 3, 4});
+
+      final round2 = <int>[];
+      for (var i = 0; i < 5; i++) {
+        await handler.skipToNext();
+        round2.add(handler.currentIndex!);
+      }
+      expect(round2.first, isNot(equals(round1.last)));
+      expect(round2.toSet(), {0, 1, 2, 3, 4});
+    });
+
+    test('previous steps back through shuffle history and next retraces forward',
+        () async {
+      final engine = _Engine();
+      final handler =
+          ToneHarborAudioHandler(player: engine, random: Random(42));
+      addTearDown(handler.onTaskRemoved);
+      await handler.setQueueFromSongs(fiveSongs, 0);
+      await handler.customAction('toggleShuffle');
+
+      final played = <int>[handler.currentIndex!];
+      for (var i = 0; i < 3; i++) {
+        await handler.skipToNext();
+        played.add(handler.currentIndex!);
+      }
+
+      await handler.skipToPrevious();
+      expect(handler.currentIndex, played[2]);
+      await handler.skipToPrevious();
+      expect(handler.currentIndex, played[1]);
+      await handler.skipToPrevious();
+      expect(handler.currentIndex, played[0]);
+      // At the start of shuffle history, previous keeps current track.
+      await handler.skipToPrevious();
+      expect(handler.currentIndex, played[0]);
+
+      // Stepping forward retraces the same history before drawing anew.
+      await handler.skipToNext();
+      expect(handler.currentIndex, played[1]);
+    });
+
+    test('manual pick, queue change, toggle off/on, and single-track queue stay valid',
+        () async {
+      final engine = _Engine();
+      final handler =
+          ToneHarborAudioHandler(player: engine, random: Random(3));
+      addTearDown(handler.onTaskRemoved);
+      await handler.setQueueFromSongs(fiveSongs, 0);
+      await handler.customAction('toggleShuffle');
+      await handler.skipToNext();
+      final beforePick = handler.currentIndex!;
+
+      await handler.skipToQueueItem(4);
+      expect(handler.currentIndex, 4);
+      await handler.skipToPrevious();
+      expect(handler.currentIndex, beforePick);
+
+      // Turning shuffle off restores sequential navigation.
+      await handler.customAction('toggleShuffle');
+      await handler.skipToQueueItem(0);
+      await handler.skipToNext();
+      expect(handler.currentIndex, 1);
+
+      // Single-track queue with shuffle enabled does not throw.
+      await handler.setQueueFromSongs([fiveSongs.first], 0);
+      await handler.customAction('toggleShuffle');
+      await handler.skipToNext();
+      expect(handler.currentIndex, 0);
+      await handler.skipToPrevious();
+      expect(handler.currentIndex, 0);
+    });
   });
 }
