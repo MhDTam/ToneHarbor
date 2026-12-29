@@ -19,7 +19,7 @@ class _HarborBatchStudioState extends State<HarborBatchStudio> {
   final _converter = HarborBatchConverter();
   List<BatchAudioJob> _jobs = [];
   String _format = 'mp3';
-  String? _outputDirectory, _error;
+  String? _outputDirectory, _lastFormat, _lastOutputDirectory, _error;
   bool _busy = false, _stopping = false, _choosingOutput = false;
   String t(String value) => harborText(context, value);
 
@@ -88,16 +88,21 @@ class _HarborBatchStudioState extends State<HarborBatchStudio> {
       final folder = await FilePicker.platform
           .getDirectoryPath(dialogTitle: t('Choose output folder'));
       if (folder == null || !mounted) return;
+      final canReuseCompleted =
+          _lastFormat == _format && _lastOutputDirectory == folder;
       setState(() {
         _busy = true;
         _stopping = false;
         _error = null;
         _outputDirectory = folder;
+        _lastFormat = _format;
+        _lastOutputDirectory = folder;
       });
       await _converter.convert(
         inputs: _jobs.map((job) => job.input).toList(),
         outputDirectory: folder,
         format: _format,
+        existingJobs: canReuseCompleted ? _jobs : null,
         onUpdate: (jobs) {
           if (mounted) setState(() => _jobs = jobs);
         },
