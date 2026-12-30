@@ -36,6 +36,7 @@ class HarborBatchConverter {
     required String outputDirectory,
     required String format,
     required void Function(List<BatchAudioJob>) onUpdate,
+    List<BatchAudioJob>? existingJobs,
   }) async {
     if (_running) throw StateError('A batch is already running');
     if (!{'mp3', 'm4a', 'wav', 'flac', 'ogg', 'opus'}.contains(format)) {
@@ -43,7 +44,20 @@ class HarborBatchConverter {
     }
     _running = true;
     _cancelled = false;
-    final jobs = inputs.map((file) => BatchAudioJob(file)).toList();
+    final completedByInput = <String, BatchAudioJob>{};
+    if (existingJobs != null) {
+      for (final job in existingJobs) {
+        final output = job.output;
+        if (job.status == BatchJobStatus.completed &&
+            output != null &&
+            await File(output).exists()) {
+          completedByInput[job.input] = job;
+        }
+      }
+    }
+    final jobs = inputs
+        .map((file) => completedByInput[file] ?? BatchAudioJob(file))
+        .toList();
     void notify() => onUpdate(List.unmodifiable(jobs));
     try {
       if (!await Directory(outputDirectory).exists()) {
@@ -52,6 +66,7 @@ class HarborBatchConverter {
       notify();
       for (var i = 0; i < jobs.length; i++) {
         if (_cancelled) break;
+        if (jobs[i].status == BatchJobStatus.completed) continue;
         final input = jobs[i].input;
         String? output;
         try {
